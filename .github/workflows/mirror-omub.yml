@@ -1,0 +1,52 @@
+# Mirrors the urlhaus "Online Malicious URL Blocklist (Vivaldi)" into assets/ every 3 hours.
+#
+# Why: uAssets' badlists.txt lists every malware-filter.gitlab.io URL of this list, so uBlock Origin
+# keeps the download but never compiles it ("0 used out of 0"). A copy under a different URL is not
+# on the badlist and loads normally.
+#
+# Subscribe in uBO (Filter lists -> Import...):
+#   https://raw.githubusercontent.com/BlohoJo/temp_omub_workaround/main/assets/urlhaus-filter-vivaldi-online.txt
+#
+# Caveat: this re-creates the condition the list was banned for (uBlock-issues#4250 — bidi-trie
+# overflow can silently disable some multi-domain exception filters). Keep an eye on the logger.
+name: Mirror OMUB (Vivaldi) list
+
+on:
+  schedule:
+    - cron: '23 */3 * * *'   # every 3 h at :23 UTC (off the hour: GitHub delays/drops top-of-hour runs under load)
+  workflow_dispatch:         # manual "Run workflow" button
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-omub
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download list
+        run: |
+          set -euo pipefail
+          SRC='https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-vivaldi-online.txt'
+          curl -fsSL --retry 3 --retry-delay 10 -o new.txt "$SRC"
+          # Sanity checks so a GitLab error page never overwrites a good copy
+          head -1 new.txt | grep -q '^! Title: Online Malicious URL Blocklist' || { echo '::error::unexpected header'; head -5 new.txt; exit 1; }
+          LINES=$(wc -l < new.txt)
+          [ "$LINES" -gt 1000 ] || { echo "::error::list too short ($LINES lines)"; exit 1; }
+          mkdir -p assets
+          mv new.txt assets/urlhaus-filter-vivaldi-online.txt
+          echo "Downloaded $LINES lines"
+
+      - name: Commit if changed
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/urlhaus-filter-vivaldi-online.txt
+          if git diff --cached --quiet; then echo 'No change upstream; nothing to commit'; exit 0; fi
+          git commit -m "mirror: urlhaus-filter-vivaldi-online.txt $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push
