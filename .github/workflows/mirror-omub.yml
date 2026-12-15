@@ -13,7 +13,7 @@ name: Mirror OMUB (Vivaldi) list
 
 on:
   schedule:
-    - cron: '23 */3 * * *'   # every 3 h at :23 UTC (off the hour: GitHub delays/drops top-of-hour runs under load)
+    - cron: '23 */6 * * *'   # every 6 h at :23 UTC (off the hour: GitHub delays/drops top-of-hour runs under load)
   workflow_dispatch:         # manual "Run workflow" button
 
 permissions:
